@@ -9,8 +9,9 @@ const path = require("path");
 const router = express.Router();
 
 const MAX_WAIT_SECONDS = 30;
-const TOPIC_SELECTION_SECONDS = 10;
+const TOPIC_SELECTION_SECONDS = 15; // ✅ تغییر یافت: از ۱۰ به ۱۵ ثانیه برای جلوگیری از گیر کردن
 const HEART_COST = 1;
+const FORFEIT_TIMEOUT_SECONDS = 180; // ✅ اضافه شد: ۳ دقیقه برای پایان خودکار بازی اگر حریف قطع شد
 
 // ═══════════════════════════════════════════════
 // لیست موضوعات (هماهنگ با کلاینت)
@@ -99,6 +100,9 @@ router.post("/join", authMiddleware, async (req, res) => {
         // ✅ اصلاح: جلوگیری از خالی بودن اسم کاربر
         const username = req.user.username || "کاربر مهمان";
         
+        // ✅ مکانیزم پاکسازی خودکار: حذف کاربرانی که بیش از ۳۵ ثانیه در صف مانده‌اند (شبح)
+        await query(`DELETE FROM pvp_queue WHERE joined_at < $1`, [Date.now() - 35000]);
+
         // چک کن قبلاً توی صف نیست
         const existing = await query(
             "SELECT * FROM pvp_queue WHERE user_phone = $1",
@@ -120,18 +124,26 @@ router.post("/join", authMiddleware, async (req, res) => {
         
         // چک کن قبلاً توی مسابقه‌ی فعال نیست
         const activeMatch = await query(
-            `SELECT id FROM pvp_matches 
+            `SELECT id, started_at FROM pvp_matches 
              WHERE (player1_phone = $1 OR player2_phone = $1)
              AND status IN ('selecting_topics', 'in_progress')
              LIMIT 1`,
             [phone]
         );
         if (activeMatch.rows.length > 0) {
-            return res.json({ 
-                ok: true, 
-                status: "matched", 
-                matchId: activeMatch.rows[0].id 
-            });
+            const m = activeMatch.rows[0];
+            const elapsed = Date.now() - parseInt(m.started_at);
+            
+            // ✅ اگر مسابقه‌ای که در آن هستید بیش از ۵ دقیقه قدمت دارد، آن را ببندید
+            if (elapsed > 300000) { 
+                await query("UPDATE pvp_matches SET status = 'finished' WHERE id = $1", [m.id]);
+            } else {
+                return res.json({ 
+                    ok: true, 
+                    status: "matched", 
+                    matchId: m.id 
+                });
+            }
         }
         
         // اضافه به صف
@@ -289,14 +301,35 @@ router.get("/match/:id", authMiddleware, async (req, res) => {
         }
         
         // موضوعات انتخاب‌شده
-        const selections = await query(
+        let selections = await query(
             "SELECT * FROM pvp_topic_selections WHERE match_id = $1",
             [matchId]
         );
         
-        const mySelection = selections.rows.find(s => s.user_phone === phone);
-        const oppSelection = selections.rows.find(s => s.user_phone !== phone);
+        let mySelection = selections.rows.find(s => s.user_phone === phone);
+        let oppSelection = selections.rows.find(s => s.user_phone !== phone);
         
+        // ✅ مکانیزم جلوگیری از گیر کردن در صفحه انتخاب موضوع (حریف شبح)
+        if (m.status === 'selecting_topics' && (Date.now() - parseInt(m.started_at)) > (TOPIC_SELECTION_SECONDS * 1000)) {
+            if (mySelection && !oppSelection) {
+                // شما انتخاب کردید، حریف شبح است. برای حریف یک موضوع رندوم بگذارید
+                const randomTopic = TOPICS[Math.floor(Math.random() * TOPICS.length)].id;
+                const oppPhone = isP1 ? m.player2_phone : m.player1_phone;
+                
+                await query(
+                    `INSERT INTO pvp_topic_selections (match_id, user_phone, topic_id, selected_at)
+                     VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+                    [matchId, oppPhone, randomTopic, Date.now()]
+                );
+                const topicField = isP1 ? "player2_topic" : "player1_topic";
+                await query(`UPDATE pvp_matches SET ${topicField} = $1 WHERE id = $2`, [randomTopic, matchId]);
+                
+                // آپدیت آبجکت در حافظه
+                oppSelection = { topic_id: randomTopic };
+                selections.rows.push(oppSelection);
+            }
+        }
+
         // چک کن هر دو انتخاب کردن
         const bothSelected = selections.rows.length === 2;
         
@@ -329,17 +362,15 @@ router.get("/match/:id", authMiddleware, async (req, res) => {
             m.started_at = Date.now();
         }
 
-        // ✅ سیستم جلوگیری از گیر کردن (Forfeit)
-        // اگر حریف قطع شد و بازی بیش از ۳ دقیقه طول کشید
+        // ✅ مکانیزم Forfeit (اگر حریف وسط بازی قطع شد)
         if (m.status === "in_progress" && m.started_at) {
             const elapsed = Math.floor((Date.now() - parseInt(m.started_at)) / 1000);
             
-            if (elapsed > 180) { // ۱۸۰ ثانیه = ۳ دقیقه
+            if (elapsed > FORFEIT_TIMEOUT_SECONDS) { 
                 let winner = null;
                 if (m.player1_score > m.player2_score) winner = m.player1_phone;
                 else if (m.player2_score > m.player1_score) winner = m.player2_phone;
                 
-                // اگر یکی اصلاً جواب نداده، بازنده است
                 if (m.player1_answered === 0 && m.player2_answered > 0) winner = m.player2_phone;
                 if (m.player2_answered === 0 && m.player1_answered > 0) winner = m.player1_phone;
 
@@ -390,7 +421,6 @@ router.get("/match/:id", authMiddleware, async (req, res) => {
                 hasOppSelection: !!oppSelection,
                 player1: {
                     isMe: isP1,
-                    // ✅ اصلاح: جلوگیری از خالی بودن اسم
                     username: m.player1_username || "کاربر مهمان",
                     avatar: m.player1_avatar,
                     score: m.player1_score,
@@ -400,7 +430,6 @@ router.get("/match/:id", authMiddleware, async (req, res) => {
                 },
                 player2: {
                     isMe: isP2,
-                    // ✅ اصلاح: جلوگیری از خالی بودن اسم
                     username: m.player2_username || "کاربر مهمان",
                     avatar: m.player2_avatar,
                     score: m.player2_score,
