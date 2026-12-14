@@ -47,12 +47,13 @@ async function setupDatabase() {
             CREATE TABLE IF NOT EXISTS pvp_topic_selections (id SERIAL PRIMARY KEY, match_id INTEGER, user_phone TEXT, topic_id TEXT, selected_at BIGINT, UNIQUE(match_id, user_phone));
 
             /* 🏁 جداول جدید لیگ سرعت */
-            CREATE TABLE IF NOT EXISTS speed_matches (
-                id SERIAL PRIMARY KEY, 
-                status TEXT DEFAULT 'open', 
-                start_time BIGINT, 
-                created_at BIGINT
-            );
+CREATE TABLE IF NOT EXISTS speed_matches (
+    id SERIAL PRIMARY KEY, 
+    status TEXT DEFAULT 'open', 
+    start_time BIGINT, 
+    created_at BIGINT,
+    questions JSONB -- 👈 این خط را اضافه کن (ستون ذخیره سوالات)
+);
             CREATE TABLE IF NOT EXISTS speed_registrations (
                 id SERIAL PRIMARY KEY,
                 match_id INTEGER, 
