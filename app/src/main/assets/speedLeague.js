@@ -1,5 +1,5 @@
 /* ============================================
-   speedLeague.js — نسخه نهایی و کاملاً واقعی (بدون دیتای فیک)
+   speedLeague.js — نسخه نهایی (ضد کرش)
    ============================================ */
 
 const SpeedLeague = {
@@ -13,126 +13,141 @@ const SpeedLeague = {
     _isAnswering: false,
 
     async showScreen() {
-        setProfilePageMode(false);
-        resetCategoriesDiv();
-        categoriesDiv.classList.remove("no-scroll");
-        User.showBottomBar();
-        setActiveTab("home"); 
-        playMusicMain();
+        try {
+            setProfilePageMode(false);
+            resetCategoriesDiv();
+            categoriesDiv.classList.remove("no-scroll");
+            User.showBottomBar();
+            setActiveTab("home"); 
+            playMusicMain();
 
-        this._clearAllTimers();
-        this._renderLoading();
+            this._clearAllTimers();
+            this._renderLoading();
 
-        // درخواست واقعی به سرور
-        const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/list", { method: "GET" });
+            // درخواست واقعی به سرور
+            const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/list", { method: "GET" });
 
-        // اگر سرور جواب نداد (یا کاربر لاگین نبود)، ارور نمایش می‌دهیم
-        if (!res || !res.ok) {
-            this._renderError(res && res.error ? res.error : "خطا در ارتباط با سرور");
-            return;
+            if (!res || !res.ok) {
+                this._renderError(res && res.error ? res.error : "خطا در ارتباط با سرور");
+                return;
+            }
+
+            this._renderMatchList(res.matches || []);
+        } catch (err) {
+            // اگر هر خطایی رخ داد، به جای صفحه خالی، خطا را نشان بده
+            console.error("SpeedLeague Crash:", err);
+            this._renderError("خطای داخلی سیستم: " + err.message);
         }
-
-        this._renderMatchList(res.matches || []);
     },
 
     _renderMatchList(matches) {
-        categoriesDiv.innerHTML = "";
-        
-        const header = document.createElement("div");
-        header.style.cssText = "text-align:center; padding: 20px 10px;";
-        header.innerHTML =
-            '<div style="font-size: 50px; animation: logoBounce 2s infinite;">🏁</div>' +
-            '<div style="font-size: 24px; font-weight: 900; color: #1e3a8a; margin-top: 10px;">لیگ سرعت دانشمندان</div>' +
-            '<div style="font-size: 13px; color: #64748b; font-weight: 700; margin-top: 5px;">در کوتاه‌ترین زمان، بیشترین پاسخ صحیح!</div>';
-        categoriesDiv.appendChild(header);
+        try {
+            categoriesDiv.innerHTML = "";
+            
+            const header = document.createElement("div");
+            header.style.cssText = "text-align:center; padding: 20px 10px;";
+            header.innerHTML =
+                '<div style="font-size: 50px; animation: logoBounce 2s infinite;">🏁</div>' +
+                '<div style="font-size: 24px; font-weight: 900; color: #1e3a8a; margin-top: 10px;">لیگ سرعت دانشمندان</div>' +
+                '<div style="font-size: 13px; color: #64748b; font-weight: 700; margin-top: 5px;">در کوتاه‌ترین زمان، بیشترین پاسخ صحیح!</div>';
+            categoriesDiv.appendChild(header);
 
-        if (!matches.length) {
-            categoriesDiv.innerHTML += '<div style="text-align:center; padding:40px; color:#64748b; font-weight:900;">در حال حاضر مسابقه‌ای وجود ندارد. لطفاً بعداً مراجعه کنید.</div>';
-            return;
+            if (!matches || matches.length === 0) {
+                categoriesDiv.innerHTML += '<div style="text-align:center; padding:40px; color:#64748b; font-weight:900;">در حال حاضر مسابقه‌ای وجود ندارد. لطفاً بعداً مراجعه کنید.</div>';
+                return;
+            }
+
+            matches.forEach(match => this._renderMatchCard(match));
+        } catch (e) {
+            this._renderError("خطا در رسم لیست: " + e.message);
         }
-
-        matches.forEach(match => this._renderMatchCard(match));
     },
 
     _renderMatchCard(match) {
-        const card = document.createElement("div");
-        card.style.cssText = 
-            "background: white; border: 3px solid #cbd5e1; border-radius: 20px;" +
-            "padding: 16px; margin-bottom: 15px; box-shadow: 0 6px 0 #94a3b8;";
+        try {
+            const card = document.createElement("div");
+            card.style.cssText = 
+                "background: white; border: 3px solid #cbd5e1; border-radius: 20px;" +
+                "padding: 16px; margin-bottom: 15px; box-shadow: 0 6px 0 #94a3b8;";
 
-        const startDate = new Date(match.scheduled_at);
-        const timeStr = toPersianNumber(startDate.getHours()).padStart(2, "۰") + ":" + 
-                        toPersianNumber(startDate.getMinutes()).padStart(2, "۰");
-        
-        const playersCount = match.registered_count || 0;
-        const maxPlayers = SPEED_LEAGUE_MAX_PLAYERS;
-        const isRegistered = match.my_registration && match.my_registration.status !== "cancelled";
+            const startDate = new Date(match.scheduled_at);
+            const timeStr = toPersianNumber(startDate.getHours()).padStart(2, "۰") + ":" + 
+                            toPersianNumber(startDate.getMinutes()).padStart(2, "۰");
+            
+            const playersCount = match.registered_count || 0;
+            const maxPlayers = SPEED_LEAGUE_MAX_PLAYERS;
+            const isRegistered = match.my_registration && match.my_registration.status !== "cancelled";
 
-        card.innerHTML =
-            '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">' +
-                '<div style="font-size: 18px; font-weight: 900; color: #1e293b;">⏰ ساعت ' + timeStr + '</div>' +
-                '<div style="font-size: 14px; font-weight: 900; color: #16a34a;">' +
-                    toPersianNumber(playersCount) + ' / ' + toPersianNumber(maxPlayers) +
+            card.innerHTML =
+                '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">' +
+                    '<div style="font-size: 18px; font-weight: 900; color: #1e293b;">⏰ ساعت ' + timeStr + '</div>' +
+                    '<div style="font-size: 14px; font-weight: 900; color: #16a34a;">' +
+                        toPersianNumber(playersCount) + ' / ' + toPersianNumber(maxPlayers) +
+                    '</div>' +
                 '</div>' +
-            '</div>' +
-            '<div style="height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; margin-bottom: 12px;">' +
-                '<div style="height: 100%; width: ' + (playersCount / maxPlayers * 100) + '%; background: linear-gradient(90deg, #3b82f6, #8b5cf6);"></div>' +
-            '</div>' +
-            '<div style="font-size: 13px; font-weight: 700; color: #64748b;">ورودی: ' + toPersianNumber(SPEED_LEAGUE_ENTRY_COST) + ' سکه</div>';
+                '<div style="height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; margin-bottom: 12px;">' +
+                    '<div style="height: 100%; width: ' + (playersCount / maxPlayers * 100) + '%; background: linear-gradient(90deg, #3b82f6, #8b5cf6);"></div>' +
+                '</div>' +
+                '<div style="font-size: 13px; font-weight: 700; color: #64748b;">ورودی: ' + toPersianNumber(SPEED_LEAGUE_ENTRY_COST) + ' سکه</div>';
 
-        const btn = document.createElement("button");
-        btn.style.cssText =
-            "width: 100%; margin-top: 15px; padding: 14px; border-radius: 14px;" +
-            "font-size: 15px; font-weight: 900; font-family: inherit; cursor: pointer;" +
-            "border: 3px solid;";
+            const btn = document.createElement("button");
+            btn.style.cssText =
+                "width: 100%; margin-top: 15px; padding: 14px; border-radius: 14px;" +
+                "font-size: 15px; font-weight: 900; font-family: inherit; cursor: pointer;" +
+                "border: 3px solid;";
 
-        if (isRegistered) {
-            btn.textContent = "✅ ثبت‌نام شده (ورود به مسابقه)";
-            btn.style.cssText += "background: linear-gradient(180deg, #3b82f6, #2563eb); color: white; border-color: #60a5fa; box-shadow: 0 5px 0 #1e3a8a;";
-            btn.onclick = () => this._showMatchDetail(match);
-        } else if (playersCount >= maxPlayers) {
-            btn.textContent = "ظرفیت تکمیل است";
-            btn.disabled = true;
-            btn.style.cssText += "background: #cbd5e1; color: #64748b; border-color: #94a3b8;";
-        } else {
-            btn.textContent = "🎬 ثبت‌نام (تماشای تبلیغ)";
-            btn.style.cssText += "background: linear-gradient(180deg, #22c55e, #16a34a); color: white; border-color: #4ade80; box-shadow: 0 5px 0 #14532d;";
-            btn.onclick = () => this._preRegister(match, btn);
+            if (isRegistered) {
+                btn.textContent = "✅ ثبت‌نام شده (ورود به مسابقه)";
+                btn.style.cssText += "background: linear-gradient(180deg, #3b82f6, #2563eb); color: white; border-color: #60a5fa; box-shadow: 0 5px 0 #1e3a8a;";
+                btn.onclick = () => this._showMatchDetail(match);
+            } else if (playersCount >= maxPlayers) {
+                btn.textContent = "ظرفیت تکمیل است";
+                btn.disabled = true;
+                btn.style.cssText += "background: #cbd5e1; color: #64748b; border-color: #94a3b8;";
+            } else {
+                btn.textContent = "🎬 ثبت‌نام (تماشای تبلیغ)";
+                btn.style.cssText += "background: linear-gradient(180deg, #22c55e, #16a34a); color: white; border-color: #4ade80; box-shadow: 0 5px 0 #14532d;";
+                btn.onclick = () => this._preRegister(match, btn);
+            }
+
+            card.appendChild(btn);
+            categoriesDiv.appendChild(card);
+        } catch (e) {
+            this._renderError("خطا در کارت مسابقه: " + e.message);
         }
-
-        card.appendChild(btn);
-        categoriesDiv.appendChild(card);
     },
 
     async _preRegister(match, btnElement) {
-        const user = Users.loadCurrent();
-        
-        if (!user || (user.coins || 0) < SPEED_LEAGUE_ENTRY_COST) {
-            alert("❌ حداقل " + toPersianNumber(SPEED_LEAGUE_ENTRY_COST) + " سکه نیاز است.");
-            return;
+        try {
+            const user = Users.loadCurrent();
+            
+            if (!user || (user.coins || 0) < SPEED_LEAGUE_ENTRY_COST) {
+                alert("❌ حداقل " + toPersianNumber(SPEED_LEAGUE_ENTRY_COST) + " سکه نیاز است.");
+                return;
+            }
+
+            await this._showRealisticAd();
+
+            btnElement.disabled = true;
+            btnElement.textContent = "⏳ در حال ثبت‌نام...";
+
+            const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/register", {
+                method: "POST",
+                body: JSON.stringify({ match_id: match.id })
+            });
+
+            if (!res || !res.ok) {
+                alert("❌ " + (res && res.error ? res.error : "خطا در ثبت‌نام"));
+                btnElement.disabled = false;
+                btnElement.textContent = "🎬 ثبت‌نام (تماشای تبلیغ)";
+                return;
+            }
+
+            alert("✅ ثبت‌نام شما با موفقیت انجام شد!");
+            this.showScreen(); 
+        } catch (e) {
+            alert("خطا در ثبت نام: " + e.message);
         }
-
-        // نمایش تبلیغ شبیه‌سازی شده (صفحه مشکی با شمارش معکوس)
-        await this._showRealisticAd();
-
-        btnElement.disabled = true;
-        btnElement.textContent = "⏳ در حال ثبت‌نام در سرور...";
-
-        // ارسال به سرور
-        const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/register", {
-            method: "POST",
-            body: JSON.stringify({ match_id: match.id })
-        });
-
-        if (!res || !res.ok) {
-            alert("❌ " + (res && res.error ? res.error : "خطا در ثبت‌نام"));
-            btnElement.disabled = false;
-            btnElement.textContent = "🎬 ثبت‌نام (تماشای تبلیغ)";
-            return;
-        }
-
-        alert("✅ ثبت‌نام شما با موفقیت انجام شد!");
-        this.showScreen(); // رفرش لیست
     },
 
     _showRealisticAd() {
@@ -157,30 +172,33 @@ const SpeedLeague = {
                 if (timeLeft <= 0) {
                     clearInterval(interval);
                     adModal.remove();
-                    resolve(); // پایان تبلیغ
+                    resolve(); 
                 }
             }, 1000);
         });
     },
 
     async _showMatchDetail(match) {
-        this._renderDetail(match);
-        this._startLocalCountdown(match.seconds_to_start || 0);
-        
-        // پولینگ واقعی از سرور
-        if (this._pollTimer) clearInterval(this._pollTimer);
-        this._pollTimer = setInterval(async () => {
-            const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/status?match_id=" + match.id, { method: "GET" });
-            if (res && res.ok) {
-                const countEl = document.getElementById("detailPlayerCount");
-                if (countEl) countEl.textContent = toPersianNumber(res.match.registered_count) + ' / 10 نفر';
+        try {
+            this._renderDetail(match);
+            this._startLocalCountdown(match.seconds_to_start || 0);
+            
+            if (this._pollTimer) clearInterval(this._pollTimer);
+            this._pollTimer = setInterval(async () => {
+                const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/status?match_id=" + match.id, { method: "GET" });
+                if (res && res.ok) {
+                    const countEl = document.getElementById("detailPlayerCount");
+                    if (countEl) countEl.textContent = toPersianNumber(res.match.registered_count) + ' / 10 نفر';
 
-                if (res.match.status === "starting" || res.match.status === "live") {
-                    this._clearAllTimers();
-                    this._goToMatchPlay(res.match);
+                    if (res.match.status === "starting" || res.match.status === "live") {
+                        this._clearAllTimers();
+                        this._goToMatchPlay(res.match);
+                    }
                 }
-            }
-        }, 3000);
+            }, 3000);
+        } catch (e) {
+            this._renderError("خطا در نمایش جزئیات: " + e.message);
+        }
     },
 
     _renderDetail(match) {
@@ -224,23 +242,25 @@ const SpeedLeague = {
     },
 
     async _goToMatchPlay(match) {
-        this._currentMatch = match;
-        categoriesDiv.innerHTML = '<div style="text-align:center; padding:60px; font-size:20px; font-weight:900; color:#1e3a8a;">در حال دریافت سوالات از سرور... ⏳</div>';
-        
-        // دریافت واقعی سوالات از سرور
-        const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/get-questions?match_id=" + match.id, { method: "GET" });
-        
-        if (!res || !res.ok || !res.questions) {
-            alert("خطا در دریافت سوالات!");
-            this.showScreen();
-            return;
+        try {
+            this._currentMatch = match;
+            categoriesDiv.innerHTML = '<div style="text-align:center; padding:60px; font-size:20px; font-weight:900; color:#1e3a8a;">در حال دریافت سوالات... ⏳</div>';
+            
+            const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/get-questions?match_id=" + match.id, { method: "GET" });
+            
+            if (!res || !res.ok || !res.questions) {
+                this._renderError("خطا در دریافت سوالات!");
+                return;
+            }
+            
+            this._questions = res.questions;
+            this._currentQIndex = 0;
+            this._isAnswering = false;
+            this._startGlobalTimer();
+            this._renderQuestion();
+        } catch (e) {
+            this._renderError("خطا در شروع بازی: " + e.message);
         }
-        
-        this._questions = res.questions;
-        this._currentQIndex = 0;
-        this._isAnswering = false;
-        this._startGlobalTimer();
-        this._renderQuestion();
     },
 
     _startGlobalTimer() {
@@ -268,54 +288,58 @@ const SpeedLeague = {
     },
 
     _renderQuestion() {
-        if (this._currentQIndex >= this._questions.length) {
-            this._finishMatch("completed");
-            return;
-        }
-
-        this._isAnswering = false;
-        const q = this._questions[this._currentQIndex];
-        this._qStartTime = Date.now();
-        
-        categoriesDiv.innerHTML = ""; 
-        const qBox = document.createElement("div");
-        qBox.style.cssText = "max-width: 500px; margin: 80px auto 0; padding: 20px; display: flex; flex-direction: column; gap: 15px;";
-
-        const header = document.createElement("div");
-        header.style.cssText = "display: flex; justify-content: space-between; font-weight: 900; color: #64748b; font-size: 16px;";
-        header.innerHTML = '<span>سوال ' + toPersianNumber(this._currentQIndex + 1) + ' از ' + toPersianNumber(this._questions.length) + '</span><span id="speedLeagueQTimer" style="color: #dc2626; font-size: 20px; font-weight: 900;">' + toPersianNumber(SPEED_LEAGUE_QUESTION_SECONDS) + '</span>';
-        qBox.appendChild(header);
-
-        const qText = document.createElement("div");
-        qText.style.cssText = "background: white; border: 3px solid #3b82f6; border-radius: 20px; padding: 20px; font-size: 16px; font-weight: 900; color: #1e293b; text-align: center; box-shadow: 0 6px 0 #1e40af; margin-bottom: 10px;";
-        qText.textContent = q.question;
-        qBox.appendChild(qText);
-
-        q.answers.forEach((ansText, idx) => {
-            const btn = document.createElement("button");
-            btn.className = "sl-ans-btn";
-            btn.style.cssText = "width: 100%; padding: 16px; border-radius: 16px; background: white; border: 3px solid #cbd5e1; font-family: inherit; font-size: 15px; font-weight: 900; color: #1e293b; cursor: pointer; box-shadow: 0 5px 0 #94a3b8; text-align: right; transition: all 0.2s ease;";
-            btn.textContent = toPersianNumber(idx + 1) + ". " + ansText;
-            btn.onmousedown = () => { btn.style.transform = "translateY(4px)"; btn.style.boxShadow = "0 1px 0 #94a3b8"; };
-            btn.onmouseup = () => { btn.style.transform = "translateY(0)"; btn.style.boxShadow = "0 5px 0 #94a3b8"; };
-            btn.onclick = () => this._handleAnswer(idx, q.correct);
-            qBox.appendChild(btn);
-        });
-
-        categoriesDiv.appendChild(qBox);
-
-        let qTime = SPEED_LEAGUE_QUESTION_SECONDS;
-        const qTimerEl = document.getElementById("speedLeagueQTimer");
-        
-        if (this._countdownInterval) clearInterval(this._countdownInterval);
-        this._countdownInterval = setInterval(() => {
-            qTime--;
-            if (qTimerEl) qTimerEl.textContent = toPersianNumber(qTime);
-            if (qTime <= 0) {
-                clearInterval(this._countdownInterval);
-                if (!this._isAnswering) this._handleAnswer(-1, q.correct); 
+        try {
+            if (this._currentQIndex >= this._questions.length) {
+                this._finishMatch("completed");
+                return;
             }
-        }, 1000);
+
+            this._isAnswering = false;
+            const q = this._questions[this._currentQIndex];
+            this._qStartTime = Date.now();
+            
+            categoriesDiv.innerHTML = ""; 
+            const qBox = document.createElement("div");
+            qBox.style.cssText = "max-width: 500px; margin: 80px auto 0; padding: 20px; display: flex; flex-direction: column; gap: 15px;";
+
+            const header = document.createElement("div");
+            header.style.cssText = "display: flex; justify-content: space-between; font-weight: 900; color: #64748b; font-size: 16px;";
+            header.innerHTML = '<span>سوال ' + toPersianNumber(this._currentQIndex + 1) + ' از ' + toPersianNumber(this._questions.length) + '</span><span id="speedLeagueQTimer" style="color: #dc2626; font-size: 20px; font-weight: 900;">' + toPersianNumber(SPEED_LEAGUE_QUESTION_SECONDS) + '</span>';
+            qBox.appendChild(header);
+
+            const qText = document.createElement("div");
+            qText.style.cssText = "background: white; border: 3px solid #3b82f6; border-radius: 20px; padding: 20px; font-size: 16px; font-weight: 900; color: #1e293b; text-align: center; box-shadow: 0 6px 0 #1e40af; margin-bottom: 10px;";
+            qText.textContent = q.question;
+            qBox.appendChild(qText);
+
+            q.answers.forEach((ansText, idx) => {
+                const btn = document.createElement("button");
+                btn.className = "sl-ans-btn";
+                btn.style.cssText = "width: 100%; padding: 16px; border-radius: 16px; background: white; border: 3px solid #cbd5e1; font-family: inherit; font-size: 15px; font-weight: 900; color: #1e293b; cursor: pointer; box-shadow: 0 5px 0 #94a3b8; text-align: right; transition: all 0.2s ease;";
+                btn.textContent = toPersianNumber(idx + 1) + ". " + ansText;
+                btn.onmousedown = () => { btn.style.transform = "translateY(4px)"; btn.style.boxShadow = "0 1px 0 #94a3b8"; };
+                btn.onmouseup = () => { btn.style.transform = "translateY(0)"; btn.style.boxShadow = "0 5px 0 #94a3b8"; };
+                btn.onclick = () => this._handleAnswer(idx, q.correct);
+                qBox.appendChild(btn);
+            });
+
+            categoriesDiv.appendChild(qBox);
+
+            let qTime = SPEED_LEAGUE_QUESTION_SECONDS;
+            const qTimerEl = document.getElementById("speedLeagueQTimer");
+            
+            if (this._countdownInterval) clearInterval(this._countdownInterval);
+            this._countdownInterval = setInterval(() => {
+                qTime--;
+                if (qTimerEl) qTimerEl.textContent = toPersianNumber(qTime);
+                if (qTime <= 0) {
+                    clearInterval(this._countdownInterval);
+                    if (!this._isAnswering) this._handleAnswer(-1, q.correct); 
+                }
+            }, 1000);
+        } catch (e) {
+            this._renderError("خطا در نمایش سوال: " + e.message);
+        }
     },
 
     _handleAnswer(answerIndex, correctIndex) {
@@ -325,7 +349,6 @@ const SpeedLeague = {
         
         const buttons = document.querySelectorAll(".sl-ans-btn");
 
-        // اعمال رنگ‌ها (سبز برای صحیح، قرمز برای اشتباه)
         buttons.forEach((btn, idx) => {
             btn.disabled = true;
             btn.onmousedown = null;
@@ -351,7 +374,6 @@ const SpeedLeague = {
         const q = this._questions[this._currentQIndex];
         const timeTakenMs = Date.now() - this._qStartTime;
         
-        // ارسال پاسخ واقعی به سرور
         supabaseFetch(SPEED_LEAGUE_API_BASE + "/submit-answer", {
             method: "POST",
             body: JSON.stringify({
@@ -363,7 +385,6 @@ const SpeedLeague = {
             })
         }).catch(() => {});
 
-        // مکث ۱.۵ ثانیه‌ای برای دیدن رنگ‌ها، سپس سوال بعدی
         setTimeout(() => {
             this._currentQIndex++;
             this._renderQuestion();
@@ -371,16 +392,19 @@ const SpeedLeague = {
     },
 
     async _finishMatch(reason) {
-        this._clearAllTimers();
-        categoriesDiv.innerHTML = '<div style="text-align:center; padding:60px; font-size:20px; font-weight:900; color:#1e3a8a;">در حال دریافت نتایج از سرور... ⏳</div>';
-        
-        const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/results?match_id=" + this._currentMatch.id, { method: "GET" });
-        
-        if (res && res.ok) {
-            this._renderResults(res.leaderboard || [], res.my_result);
-        } else {
-            alert("خطا در دریافت نتایج.");
-            this.showScreen();
+        try {
+            this._clearAllTimers();
+            categoriesDiv.innerHTML = '<div style="text-align:center; padding:60px; font-size:20px; font-weight:900; color:#1e3a8a;">در حال دریافت نتایج... ⏳</div>';
+            
+            const res = await supabaseFetch(SPEED_LEAGUE_API_BASE + "/results?match_id=" + this._currentMatch.id, { method: "GET" });
+            
+            if (res && res.ok) {
+                this._renderResults(res.leaderboard || [], res.my_result);
+            } else {
+                this._renderError("خطا در دریافت نتایج.");
+            }
+        } catch (e) {
+            this._renderError("خطا در پایان بازی: " + e.message);
         }
     },
 
