@@ -45,6 +45,30 @@ async function setupDatabase() {
             CREATE TABLE IF NOT EXISTS pvp_queue (id SERIAL PRIMARY KEY, user_phone TEXT UNIQUE, username TEXT, avatar TEXT, level INTEGER DEFAULT 1, joined_at BIGINT);
             CREATE TABLE IF NOT EXISTS pvp_matches (id SERIAL PRIMARY KEY, player1_phone TEXT, player1_username TEXT, player1_avatar TEXT, player1_topic TEXT, player1_score INTEGER DEFAULT 0, player1_answered INTEGER DEFAULT 0, player1_finished BOOLEAN DEFAULT false, player2_phone TEXT, player2_username TEXT, player2_avatar TEXT, player2_topic TEXT, player2_score INTEGER DEFAULT 0, player2_answered INTEGER DEFAULT 0, player2_finished BOOLEAN DEFAULT false, questions JSONB, current_set INTEGER DEFAULT 1, status TEXT DEFAULT 'selecting_topics', started_at BIGINT, finished_at BIGINT, winner_phone TEXT, created_at BIGINT);
             CREATE TABLE IF NOT EXISTS pvp_topic_selections (id SERIAL PRIMARY KEY, match_id INTEGER, user_phone TEXT, topic_id TEXT, selected_at BIGINT, UNIQUE(match_id, user_phone));
+
+            /* 🏁 جداول جدید لیگ سرعت */
+            CREATE TABLE IF NOT EXISTS speed_matches (
+                id SERIAL PRIMARY KEY, 
+                status TEXT DEFAULT 'open', 
+                start_time BIGINT, 
+                created_at BIGINT
+            );
+            CREATE TABLE IF NOT EXISTS speed_registrations (
+                id SERIAL PRIMARY KEY,
+                match_id INTEGER, 
+                user_phone TEXT, 
+                joined_at BIGINT,
+                UNIQUE(match_id, user_phone)
+            );
+            CREATE TABLE IF NOT EXISTS speed_answers (
+                id SERIAL PRIMARY KEY,
+                match_id INTEGER, 
+                user_phone TEXT, 
+                question_index INTEGER, 
+                is_correct BOOLEAN, 
+                time_ms INTEGER,
+                UNIQUE(match_id, user_phone, question_index)
+            );
         `);
 
         await query(`
@@ -187,7 +211,10 @@ app.use("/auth", require("./routes/auth"));
 app.use("/user", require("./routes/user"));
 app.use("/league", require("./routes/league"));
 app.use("/pvp", require("./routes/pvp"));
-app.use("/quiz", require("./routes/quiz"));    
+app.use("/quiz", require("./routes/quiz")); 
+
+// 🏁 اضافه شدن روت لیگ سرعت
+app.use("/speed-league", require("./routes/speedLeague"));
 
 app.use(express.static(path.join(__dirname, "public")));
 app.use(express.static(__dirname));
