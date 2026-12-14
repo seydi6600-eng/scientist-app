@@ -72,7 +72,7 @@ router.get("/list", authenticate, async (req, res) => {
             ok: true,
             matches: [{
                 id: match.id,
-                scheduled_at: new Date(match.start_time).toISOString(),
+                scheduled_at: new Date(Number(match.start_time)).toISOString(),
                 registered_count: registeredCount,
                 seconds_to_start: Math.max(0, Math.floor((match.start_time - now) / 1000)),
                 my_registration: myRegistration 
