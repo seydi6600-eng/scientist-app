@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>دانشمند</title>
+    <link rel="stylesheet" href="style.css">
+<style>.category, .quiz-answer-btn { background: #ffffff !important; border: 3px solid #60a5fa !important; border-radius: 18px !important; box-shadow: 0 6px 0 #3b82f6, 0 8px 15px rgba(59,130,246,0.2) !important; color: #1e3a8a !important; font-weight: 900 !important; font-size: 16px !important; padding: 16px 20px !important; transition: all 0.1s ease !important; text-align: center !important; } .category:active, .quiz-answer-btn:active { transform: translateY(4px) !important; box-shadow: 0 2px 0 #3b82f6 !important; } .quiz-question-card { background: linear-gradient(180deg,#ffffff 0%,#eff6ff 100%) !important; border: 4px solid #60a5fa !important; border-radius: 24px !important; box-shadow: 0 10px 0 #3b82f6 !important; padding: 24px !important; margin-bottom: 20px !important; } .quiz-question-text { font-size: 19px !important; color: #1e3a8a !important; font-weight: 900 !important; } .quiz-header { background: #ffffff !important; border: 3px solid #60a5fa !important; border-radius: 18px !important; box-shadow: 0 6px 0 #3b82f6 !important; } .quiz-answer-btn.correct { background: linear-gradient(180deg,#4ade80 0%,#16a34a 100%) !important; border-color: #86efac !important; box-shadow: 0 6px 0 #14532d !important; color: white !important; } .quiz-answer-btn.wrong { background: linear-gradient(180deg,#f87171 0%,#b91c1c 100%) !important; border-color: #fca5a5 !important; box-shadow: 0 6px 0 #7f1d1d !important; color: white !important; }</style></head>
+<body>
+   <div class="top-bar-title">🧠 دانشمند</div>
+
+<button id="watchAdBtn"
+        onclick="watchRewardAd()"
+        style="
+        background:linear-gradient(180deg,#facc15,#f59e0b);
+        color:#78350f;
+        border:2px solid #fde68a;
+        border-radius:12px;
+        padding:9px 12px;
+        font-weight:900;
+        font-size:13px;">
+    🎁 دیدن تبلیغ
+</button>
+
+<button id="musicToggleBtn" class="music-toggle-btn" onclick="Music.toggle()">🔊</button>
+    </div>
+    
+    <div id="categories" class="categories-container"></div>
+    
+    <div id="bottomBar" class="bottom-bar" style="display:none;">
+        <button class="tab-btn active" data-tab="home" onclick="goTab('home')">
+            <span class="tab-icon-fallback" style="display:inline !important; color:#60a5fa; text-shadow: 0 0 12px rgba(96,165,250,0.9), 0 0 20px rgba(96,165,250,0.5); font-size: 34px; width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: 50%; background: radial-gradient(circle, rgba(96,165,250,0.35), rgba(96,165,250,0.05) 70%); border: 2px solid #60a5fa; box-sizing: border-box;">🏠</span>
+            <span class="tab-label">خانه</span>
+        </button>
+        <button class="tab-btn" data-tab="play" onclick="goTab('play')">
+            <img src="images/icons/game.jpeg" class="tab-img" alt="بازی" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+            <span class="tab-icon-fallback" style="display:none;">🎮</span>
+            <span class="tab-label">بازی</span>
+        </button>
+        <button class="tab-btn" data-tab="profile" onclick="goTab('profile')">
+            <img src="images/icons/profile.jpeg" class="tab-img" alt="پروفایل" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+            <span class="tab-icon-fallback" style="display:none;">👤</span>
+            <span class="tab-label">پروفایل</span>
+        </button>
+        <button class="tab-btn" data-tab="league" onclick="goTab('league')">
+            <img src="images/icons/league.jpeg" class="tab-img" alt="لیگ" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+            <span class="tab-icon-fallback" style="display:none;">🏆</span>
+            <span class="tab-label">لیگ</span>
+        </button>
+        <button class="tab-btn" data-tab="shop" onclick="goTab('shop')">
+            <img src="images/icons/shop.jpeg" class="tab-img" alt="فروشگاه" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+            <span class="tab-icon-fallback" style="display:none;">🛒</span>
+            <span class="tab-label">فروشگاه</span>
+        </button>
+    </div>
+
+    <script src="shop.js"></script>
+    <script src="league.js"></script>
+    <script src="sms_auth.js"></script>
+    <script src="music.js?v=9.1.0"></script>
+    <script src="app.js"></script>
+    <script src="speedLeague.js"></script>
+
+    <script>
+let rewardAdPending = false;
+
+window.watchRewardAd = function () {
+    if (rewardAdPending) return;
+
+    if (
+        !window.AndroidAds ||
+        typeof AndroidAds.showRewardedAd !== "function"
+    ) {
+        alert("سرویس تبلیغات در دسترس نیست.");
+        return;
+    }
+
+    rewardAdPending = true;
+    AndroidAds.showRewardedAd();
+};
+
+window.onAdRewarded = async function () {
+    // جلوگیری از ثبت جایزه تکراری
+    if (!rewardAdPending) return;
+
+    rewardAdPending = false;
+
+    try {
+        const success = await Shop.addCoins(10, "rewarded_ad");
+
+        if (success) {
+            if (
+                typeof User !== "undefined" &&
+                typeof User.scheduleTopBarUpdate === "function"
+            ) {
+                User.scheduleTopBarUpdate();
+            }
+
+            alert("تبریک! ۱۰ سکه به حساب شما اضافه شد 🎁");
+        } else {
+            alert("ثبت سکه ناموفق بود. دوباره تلاش کنید.");
+        }
+    } catch (error) {
+        console.error("خطا در ثبت جایزه تبلیغ:", error);
+        alert("خطا در ثبت جایزه.");
+    }
+};
+
+window.onAdFailed = function (message) {
+    rewardAdPending = false;
+    alert(message || "تبلیغ قابل نمایش نیست.");
+};
+</script>
+
+</body>
+</html>
